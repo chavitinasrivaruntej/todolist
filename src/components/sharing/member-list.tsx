@@ -79,51 +79,73 @@ export function MemberList({
       )}
 
       {/* Owner Entry */}
-      <div className="flex items-center justify-between p-2.5 rounded-md bg-neutral-50 dark:bg-neutral-900/40 border border-neutral-200/80 dark:border-neutral-800/80 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
-            <Crown className="h-3.5 w-3.5" />
+      <div className="flex items-center justify-between p-3 rounded-xl bg-orange-50/60 dark:bg-orange-500/10 border border-orange-200/80 dark:border-orange-500/25 gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-full bg-orange-500 text-white font-semibold text-xs flex items-center justify-center shrink-0">
+            {(owner.email.split("@")[0]?.slice(0, 2) || "O").toUpperCase()}
           </div>
-          <span className="font-medium text-neutral-900 dark:text-neutral-100 truncate">
-            {owner.email}
-          </span>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-neutral-900 dark:text-zinc-100 truncate">
+              {owner.email}
+            </div>
+            <div className="text-[11px] text-neutral-500 dark:text-zinc-400">
+              Full list &amp; collaborator control
+            </div>
+          </div>
         </div>
-        <Badge variant="outline" className="text-[10px] uppercase font-semibold text-amber-700 border-amber-300 dark:border-amber-800">
+        <Badge
+          variant="outline"
+          className="gap-1 text-[11px] font-semibold bg-white dark:bg-[#141417] text-orange-700 dark:text-orange-300 border-orange-300 dark:border-orange-500/40 shrink-0"
+        >
+          <Crown className="h-3 w-3" />
           Owner
         </Badge>
       </div>
 
       {/* Collaborator Members */}
       {members.length === 0 ? (
-        <p className="text-xs text-neutral-500 text-center py-2">
-          No other collaborators have joined this list yet.
-        </p>
+        <div className="rounded-xl border border-dashed border-neutral-200 dark:border-zinc-800 py-6 text-center">
+          <p className="text-xs text-neutral-500 dark:text-zinc-400">
+            No other collaborators have joined this list yet.
+          </p>
+        </div>
       ) : (
         <div className="space-y-2">
           {members.map((member) => {
             const isBusy = busyMemberId === member.id;
+            const displayName = member.email ?? member.userId;
+            const initials = (
+              displayName.split("@")[0]?.slice(0, 2) || "M"
+            ).toUpperCase();
             return (
               <div
                 key={member.id}
-                className="flex items-center justify-between p-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 text-xs gap-2"
+                className="flex items-center justify-between p-3 rounded-xl border border-neutral-200 dark:border-zinc-800 bg-white dark:bg-[#0A0A0C] gap-3"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="p-1 rounded bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
-                    {member.role === "EDITOR" ? (
-                      <Shield className="h-3.5 w-3.5" />
-                    ) : (
-                      <Eye className="h-3.5 w-3.5" />
-                    )}
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-9 w-9 rounded-full bg-neutral-100 dark:bg-zinc-800 text-neutral-700 dark:text-zinc-200 font-semibold text-xs flex items-center justify-center shrink-0">
+                    {initials}
                   </div>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200 truncate">
-                    {member.email ?? member.userId}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-neutral-900 dark:text-zinc-100 truncate">
+                      {displayName}
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-zinc-400">
+                      {member.role === "EDITOR" ? (
+                        <Shield className="h-3 w-3 text-orange-500" />
+                      ) : (
+                        <Eye className="h-3 w-3" />
+                      )}
+                      <span>{member.role === "EDITOR" ? "Editor" : "Viewer"}</span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   {isOwner ? (
                     <>
                       <select
+                        aria-label={`Role for ${displayName}`}
                         value={member.role}
                         disabled={isBusy}
                         onChange={(e) =>
@@ -132,7 +154,7 @@ export function MemberList({
                             e.target.value as "EDITOR" | "VIEWER"
                           )
                         }
-                        className="text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-1 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                        className="h-8 text-xs rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-[#141417] px-2.5 text-neutral-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
                       >
                         <option value="EDITOR">Editor</option>
                         <option value="VIEWER">Viewer</option>
@@ -144,9 +166,9 @@ export function MemberList({
                         size="sm"
                         disabled={isBusy}
                         onClick={() => handleRemoveMember(member.id)}
-                        className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="h-8 w-8 p-0 rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40"
                         title="Remove member"
-                        aria-label={`Remove ${member.email ?? member.userId}`}
+                        aria-label={`Remove ${displayName}`}
                       >
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -156,8 +178,11 @@ export function MemberList({
                       </Button>
                     </>
                   ) : (
-                    <Badge variant={member.role === "EDITOR" ? "default" : "secondary"}>
-                      {member.role}
+                    <Badge
+                      variant="secondary"
+                      className="text-[11px] font-medium bg-neutral-100 dark:bg-zinc-800 text-neutral-700 dark:text-zinc-300"
+                    >
+                      {member.role === "EDITOR" ? "Editor" : "Viewer"}
                     </Badge>
                   )}
                 </div>

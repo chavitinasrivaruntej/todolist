@@ -1,13 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { InvitationAcceptCard } from "@/components/sharing/invitation-accept-card";
 import { trpc } from "@/lib/trpc/client";
-import { createClient } from "@/lib/supabase/client";
 
-// Mock next/navigation
 const mockPush = vi.fn();
 const mockRefresh = vi.fn();
+const mockAcceptMutate = vi.fn();
+const mockSignOut = vi.fn();
+let mockUserEmail: string | null = null;
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
@@ -15,10 +17,19 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-// Mock tRPC client
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: {
+      getUser: async () => ({
+        data: { user: mockUserEmail ? { email: mockUserEmail } : null },
+      }),
+      signOut: mockSignOut,
+    },
+  }),
+}));
+
 vi.mock("@/lib/trpc/client", () => ({
   trpc: {
-    useUtils: vi.fn(),
     invitation: {
       inspect: {
         useQuery: vi.fn(),
@@ -30,166 +41,142 @@ vi.mock("@/lib/trpc/client", () => ({
   },
 }));
 
-// Mock Supabase client
-const mockGetUser = vi.fn();
-const mockSignOut = vi.fn();
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({
-    auth: {
-      getUser: mockGetUser,
-      signOut: mockSignOut,
-    },
-  }),
-}));
-
-describe("InvitationAcceptCard Component", () => {
-  const token = "30816cea951ba2ade423890970244e80";
-  const mockMutate = vi.fn();
-
-  const mockInviteData = {
-    listId: "list-111",
-    listName: "Architecture Roadmap",
-    inviterEmail: "owner@example.com",
-    role: "EDITOR" as const,
-    targetEmail: "colleague@example.com",
-    expiresAt: new Date(Date.now() + 86400000),
-  };
-
+describe("InvitationAcceptCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
+    mockUserEmail = null;
     vi.mocked(trpc.invitation.accept.useMutation).mockReturnValue({
-      mutate: mockMutate,
+      mutate: mockAcceptMutate,
       isPending: false,
-    } as unknown as ReturnType<typeof trpc.invitation.accept.useMutation>);
+    } as any);
   });
 
-  it("should render loading state while verifying session and token", () => {
-    mockGetUser.mockReturnValue(new Promise(() => {})); // pending
+  it("State A: renders invitation details and accepts for matching signed-in email", async () => {
+    mockUserEmail = "invitee@caize.app";
     vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      error: null,
-    } as unknown as ReturnType<typeof trpc.invitation.inspect.useQuery>);
-
-    render(<InvitationAcceptCard token={token} />);
-
-    expect(screen.getByText(/Verifying invitation link\.\.\./i)).toBeInTheDocument();
-  });
-
-  it("should render invalid/expired card when inspection fails", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-    vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: { message: "This invitation link is invalid or has expired." },
-    } as unknown as ReturnType<typeof trpc.invitation.inspect.useQuery>);
-
-    render(<InvitationAcceptCard token={token} />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Invalid or Expired Invitation/i)).toBeInTheDocument();
-    });
-    expect(
-      screen.getByText(/This invitation link is invalid or has expired\./i)
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Go to Dashboard/i })).toBeInTheDocument();
-  });
-
-  it("should render unauthenticated state with Sign In and Sign Up buttons preserving redirect", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-    vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
-      data: mockInviteData,
+      data: {
+        listId: "list-1",
+        listName: "Product Launch",
+        inviterEmail: "alex.morgan@caize.app",
+        role: "EDITOR",
+        targetEmail: "invitee@caize.app",
+        expiresAt: new Date("2099-04-05T00:00:00.000Z"),
+      },
       isLoading: false,
       error: null,
-    } as unknown as ReturnType<typeof trpc.invitation.inspect.useQuery>);
+    } as any);
 
-    render(<InvitationAcceptCard token={token} />);
+    render(<InvitationAcceptCard token="tok-123" />);
 
     await waitFor(() => {
-      expect(screen.getByText("Architecture Roadmap")).toBeInTheDocument();
+      expect(screen.getByText("You're invited!")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("owner@example.com")).toBeInTheDocument();
-    expect(screen.getAllByText("colleague@example.com").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("alex.morgan@caize.app")).toBeInTheDocument();
+    expect(screen.getByText("Product Launch")).toBeInTheDocument();
+    expect(screen.getByText("Editor")).toBeInTheDocument();
 
-    // Verify Sign In and Sign Up links preserve token redirect parameter
-    const signInLink = screen.getByRole("link", { name: /Sign In/i });
-    expect(signInLink).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: /Accept invitation/i }));
+    expect(mockAcceptMutate).toHaveBeenCalledWith({ token: "tok-123" });
+  });
+
+  it("State B: renders Sign in and Create account links with redirect when signed out", async () => {
+    mockUserEmail = null;
+    vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
+      data: {
+        listId: "list-1",
+        listName: "Design Review",
+        inviterEmail: "owner@caize.app",
+        role: "VIEWER",
+        targetEmail: "guest@caize.app",
+        expiresAt: new Date("2099-04-05T00:00:00.000Z"),
+      },
+      isLoading: false,
+      error: null,
+    } as any);
+
+    render(<InvitationAcceptCard token="tok-abc" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Viewer")).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("link", { name: /Sign in/i })).toHaveAttribute(
       "href",
-      `/login?redirect=${encodeURIComponent(`/invite/${token}`)}`
+      "/login?redirect=%2Finvite%2Ftok-abc"
     );
-
-    const signUpLink = screen.getByRole("link", { name: /Sign Up/i });
-    expect(signUpLink).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Create account/i })).toHaveAttribute(
       "href",
-      `/register?redirect=${encodeURIComponent(`/invite/${token}`)}`
+      "/register?redirect=%2Finvite%2Ftok-abc"
     );
   });
 
-  it("should render account mismatch UI when signed in user email differs from invited email", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { email: "other-user@example.com" } },
-    });
+  it("State C: shows account mismatch and sign-out switch action for wrong email", async () => {
+    mockUserEmail = "other@caize.app";
+    mockSignOut.mockResolvedValueOnce({});
     vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
-      data: mockInviteData,
+      data: {
+        listId: "list-1",
+        listName: "Product Launch",
+        inviterEmail: "alex@caize.app",
+        role: "EDITOR",
+        targetEmail: "invitee@caize.app",
+        expiresAt: new Date("2099-04-05T00:00:00.000Z"),
+      },
       isLoading: false,
       error: null,
-    } as unknown as ReturnType<typeof trpc.invitation.inspect.useQuery>);
+    } as any);
 
-    render(<InvitationAcceptCard token={token} />);
+    render(<InvitationAcceptCard token="tok-mismatch" />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Account mismatch/i)).toBeInTheDocument();
+      expect(screen.getByText("Account mismatch")).toBeInTheDocument();
     });
-
-    expect(screen.getByText("other-user@example.com")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Sign Out & Switch Account/i })
-    ).toBeInTheDocument();
-    // Accept button must NOT be present
-    expect(
-      screen.queryByRole("button", { name: /Accept Invitation & Join List/i })
+      screen.queryByRole("button", { name: /Accept invitation/i })
     ).not.toBeInTheDocument();
 
-    // Clicking switch account triggers sign out and redirects to login with invite preserved
     fireEvent.click(
-      screen.getByRole("button", { name: /Sign Out & Switch Account/i })
+      screen.getByRole("button", { name: /Sign out & switch account/i })
     );
-
-    expect(mockSignOut).toHaveBeenCalled();
     await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
       expect(mockPush).toHaveBeenCalledWith(
-        `/login?redirect=${encodeURIComponent(`/invite/${token}`)}`
+        "/login?redirect=%2Finvite%2Ftok-mismatch"
       );
     });
   });
 
-  it("should render accept button when authenticated email matches invited email", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { email: "colleague@example.com" } },
-    });
+  it("States D, E, F: renders distinct expired, invalid, and already-accepted states", async () => {
+    // Expired
     vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
-      data: mockInviteData,
+      data: undefined,
       isLoading: false,
-      error: null,
-    } as unknown as ReturnType<typeof trpc.invitation.inspect.useQuery>);
-
-    render(<InvitationAcceptCard token={token} />);
-
+      error: {
+        message: "This invitation has expired. Please ask the owner for a new invite.",
+      },
+    } as any);
+    const { rerender } = render(<InvitationAcceptCard token="tok-exp" />);
     await waitFor(() => {
-      expect(
-        screen.getByText(/Signed in as verified invitee: colleague@example.com/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText("Invitation expired")).toBeInTheDocument();
     });
 
-    const acceptBtn = screen.getByRole("button", {
-      name: /Accept Invitation & Join List/i,
-    });
-    expect(acceptBtn).toBeInTheDocument();
+    // Invalid
+    vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: { message: "This invitation link is invalid or has expired." },
+    } as any);
+    rerender(<InvitationAcceptCard token="tok-bad" />);
+    expect(screen.getByText("Invalid invitation")).toBeInTheDocument();
 
-    fireEvent.click(acceptBtn);
-    expect(mockMutate).toHaveBeenCalledWith({ token });
+    // Already accepted
+    vi.mocked(trpc.invitation.inspect.useQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: { message: "This invitation has already been accepted." },
+    } as any);
+    rerender(<InvitationAcceptCard token="tok-used" />);
+    expect(screen.getByText("Invitation already accepted")).toBeInTheDocument();
   });
 });
-

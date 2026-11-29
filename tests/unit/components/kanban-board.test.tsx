@@ -252,4 +252,66 @@ describe("KanbanBoard Component with Drag-and-Drop Enhancement", () => {
 
     expect(inProgressTab).toHaveAttribute("aria-selected", "true");
   });
+
+  it("should optimistically move task immediately without invalidating the entire board", () => {
+    vi.mocked(trpc.todo.list.useQuery).mockReturnValue({
+      data: [sampleTasks[0]], // 1 TODO task
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof trpc.todo.list.useQuery>);
+
+    render(<KanbanBoard listId="list-1" />);
+
+    expect(screen.getByRole("tab", { name: /To Do \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /In Progress \(0\)/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /In Progress/i }));
+
+    // Immediately reflected in UI before mutation resolves
+    expect(screen.getByRole("tab", { name: /To Do \(0\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /In Progress \(1\)/i })).toBeInTheDocument();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+  });
+
+  it("should roll back optimistic move and show alert when board updateStatus fails", () => {
+    let boardOnError:
+      | ((
+          err: { message: string },
+          variables: { id: string; status: "IN_PROGRESS" },
+          context?: { seq: number; previousStatus?: "TODO" }
+        ) => void)
+      | undefined;
+
+    vi.mocked(trpc.todo.updateStatus.useMutation).mockImplementation((opts) => {
+      if (!boardOnError) {
+        boardOnError = opts?.onError as typeof boardOnError;
+      }
+      return {
+        mutate: mockUpdateStatus,
+        isPending: false,
+      } as unknown as ReturnType<typeof trpc.todo.updateStatus.useMutation>;
+    });
+
+    vi.mocked(trpc.todo.list.useQuery).mockReturnValue({
+      data: [sampleTasks[0]],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof trpc.todo.list.useQuery>);
+
+    render(<KanbanBoard listId="list-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /In Progress/i }));
+    expect(screen.getByRole("tab", { name: /In Progress \(1\)/i })).toBeInTheDocument();
+
+    act(() => {
+      boardOnError?.(
+        { message: "Server unavailable" },
+        { id: sampleTasks[0]?.id as string, status: "IN_PROGRESS" }
+      );
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Server unavailable");
+    expect(screen.getByRole("tab", { name: /To Do \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /In Progress \(0\)/i })).toBeInTheDocument();
+  });
 });

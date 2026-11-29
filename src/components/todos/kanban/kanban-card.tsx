@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { type inferRouterOutputs } from "@trpc/server";
@@ -28,18 +28,29 @@ import { AttachmentCountBadge } from "@/components/todos/attachments/attachment-
 type RouterOutput = inferRouterOutputs<AppRouter>;
 export type TodoListItem = RouterOutput["todo"]["list"][number];
 
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
 interface KanbanCardProps {
   todo: TodoListItem;
   listId: string;
   isOverlay?: boolean;
   isReadOnly?: boolean;
+  isSelected?: boolean;
+  onSelect?: (todo: TodoListItem) => void;
+  onMoveTask?: (id: string, status: TodoStatusType) => void;
 }
 
-export function KanbanCard({
+export const KanbanCard = React.memo(function KanbanCard({
   todo,
   listId,
   isOverlay = false,
   isReadOnly = false,
+  isSelected = false,
+  onSelect,
+  onMoveTask,
 }: KanbanCardProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -91,6 +102,10 @@ export function KanbanCard({
     e.stopPropagation();
     setStatusError(null);
     setFailedTargetStatus(null);
+    if (onMoveTask) {
+      onMoveTask(todo.id, newStatus);
+      return;
+    }
     updateStatusMutation.mutate({ id: todo.id, status: newStatus });
   };
 
@@ -101,10 +116,10 @@ export function KanbanCard({
     }
   };
 
-  const formattedDate = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-  }).format(new Date(todo.createdAt));
+  const formattedDate = useMemo(
+    () => DATE_FORMATTER.format(new Date(todo.createdAt)),
+    [todo.createdAt]
+  );
 
   const isDone = todo.status === "DONE";
 
@@ -120,32 +135,51 @@ export function KanbanCard({
       style={dragStyle}
       {...attributes}
       {...listeners}
+      onClick={() => {
+        if (!isOverlay && onSelect) onSelect(todo);
+      }}
       tabIndex={0}
       aria-label={`Task: ${todo.title}, status: ${todo.status}. Drag to change column or use action buttons.`}
-      className={`group relative rounded-lg border bg-white p-3 shadow-2xs transition-all dark:bg-neutral-950 ${
-        isOverlay
-          ? "border-neutral-300 dark:border-neutral-700 shadow-lg rotate-1 cursor-grabbing scale-102 z-50 pointer-events-none"
-          : isDragging
-          ? "opacity-30 border-dashed border-neutral-300 dark:border-neutral-700"
+      className={`group relative rounded-xl border bg-white p-3.5 shadow-2xs transition-colors dark:bg-[#141417] ${
+        todo.status === "IN_PROGRESS"
+          ? "border-l-[3px] border-l-orange-400 dark:border-l-orange-500"
           : isDone
-          ? "border-neutral-200/60 dark:border-neutral-800/60 opacity-85 hover:border-neutral-300 cursor-grab active:cursor-grabbing"
-          : "border-neutral-200 hover:border-neutral-300 dark:border-neutral-800 dark:hover:border-neutral-700 cursor-grab active:cursor-grabbing"
+          ? "border-l-[3px] border-l-emerald-500 dark:border-l-emerald-500"
+          : ""
+      } ${
+        isSelected && !isOverlay
+          ? "border-orange-300 bg-orange-50/70 dark:border-orange-500/50 dark:bg-orange-500/15 ring-1 ring-orange-300/60"
+          : isOverlay
+          ? "border-orange-300 dark:border-orange-500/60 shadow-lg rotate-1 cursor-grabbing scale-102 z-50 pointer-events-none"
+          : isDragging
+          ? "opacity-30 border-dashed border-neutral-300 dark:border-zinc-700"
+          : isDone
+          ? "border-neutral-200/70 dark:border-zinc-800/70 opacity-90 hover:border-emerald-300 dark:hover:border-emerald-500/40 cursor-grab active:cursor-grabbing"
+          : "border-neutral-200/90 hover:border-orange-200 dark:border-zinc-800 dark:hover:border-orange-500/40 cursor-grab active:cursor-grabbing"
       }`}
     >
-      {/* Header: Drag Indicator, Title & Delete Button */}
+      {/* Header: Drag Indicator, Completed Check, Title & Delete Button */}
       <div className="flex items-start justify-between gap-1.5">
-        <div className="flex items-start gap-1.5 min-w-0 flex-1">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
           {!isReadOnly && (
             <GripVertical
-              className="h-3.5 w-3.5 text-neutral-300 dark:text-neutral-600 mt-0.5 shrink-0 group-hover:text-neutral-500 transition-colors"
+              className="h-3.5 w-3.5 text-neutral-300 dark:text-zinc-600 mt-0.5 shrink-0 group-hover:text-neutral-500 transition-colors"
               aria-hidden="true"
             />
+          )}
+          {isDone && (
+            <span
+              className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded bg-emerald-500 text-white"
+              aria-hidden="true"
+            >
+              <CheckCircle2 className="h-3 w-3" />
+            </span>
           )}
           <h4
             className={`text-xs font-medium break-words select-none ${
               isDone
-                ? "text-neutral-500 dark:text-neutral-400 line-through"
-                : "text-neutral-900 dark:text-neutral-100"
+                ? "text-neutral-400 dark:text-zinc-500 line-through"
+                : "text-neutral-900 dark:text-zinc-100"
             }`}
           >
             {todo.title}
@@ -265,7 +299,7 @@ export function KanbanCard({
                 size="sm"
                 onClick={(e) => handleMoveTo(e, "IN_PROGRESS")}
                 disabled={updateStatusMutation.isPending}
-                className="h-6 px-2 text-[10px] gap-1 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                className="h-6 px-2 text-[10px] gap-1 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30 hover:bg-orange-50 dark:hover:bg-orange-500/15"
                 title="Move to In Progress"
               >
                 {updateStatusMutation.isPending ? (
@@ -337,7 +371,7 @@ export function KanbanCard({
                 size="sm"
                 onClick={(e) => handleMoveTo(e, "IN_PROGRESS")}
                 disabled={updateStatusMutation.isPending}
-                className="h-6 px-2 text-[10px] gap-1 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 ml-auto"
+                className="h-6 px-2 text-[10px] gap-1 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30 hover:bg-orange-50 dark:hover:bg-orange-500/15 ml-auto"
                 title="Move back to In Progress"
               >
                 <ArrowLeft className="h-2.5 w-2.5" />
@@ -349,4 +383,4 @@ export function KanbanCard({
       )}
     </div>
   );
-}
+});

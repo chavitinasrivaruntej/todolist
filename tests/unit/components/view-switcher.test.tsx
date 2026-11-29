@@ -12,7 +12,7 @@ describe("ViewSwitcher Component", () => {
     );
 
     const listBtn = screen.getByRole("button", { name: /List/i });
-    const boardBtn = screen.getByRole("button", { name: /Board/i });
+    const boardBtn = screen.getByRole("button", { name: /Kanban/i });
     const activityBtn = screen.getByRole("button", { name: /Activity/i });
 
     expect(listBtn).toHaveAttribute("aria-pressed", "true");

@@ -4,8 +4,7 @@ import React from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { type TodoStatusType } from "@/lib/validations/todo";
 import { KanbanCard, type TodoListItem } from "@/components/todos/kanban/kanban-card";
-import { Badge } from "@/components/ui/badge";
-import { CheckCircle2, Clock, CircleDot, Inbox } from "lucide-react";
+import { CheckCircle2, PlayCircle, Circle, Inbox, Plus } from "lucide-react";
 
 interface KanbanColumnProps {
   status: TodoStatusType;
@@ -13,81 +12,115 @@ interface KanbanColumnProps {
   todos: TodoListItem[];
   listId: string;
   isReadOnly?: boolean;
+  onAddTask?: (status: TodoStatusType) => void;
+  selectedTodoId?: string | null;
+  onSelectTodo?: (todo: TodoListItem) => void;
+  onMoveTask?: (id: string, status: TodoStatusType) => void;
 }
 
-export function KanbanColumn({
+function getStatusIcon(s: TodoStatusType) {
+  switch (s) {
+    case "TODO":
+      return <Circle className="h-4 w-4 text-neutral-400 dark:text-zinc-500" />;
+    case "IN_PROGRESS":
+      return <PlayCircle className="h-4 w-4 text-orange-500 dark:text-orange-400" />;
+    case "DONE":
+      return <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
+  }
+}
+
+function getColumnStyle(s: TodoStatusType, over: boolean) {
+  if (over) {
+    return "border-orange-400 bg-orange-50/70 dark:border-orange-500/60 dark:bg-orange-950/30 ring-2 ring-orange-400/30";
+  }
+  switch (s) {
+    case "IN_PROGRESS":
+      return "border-orange-200/70 bg-orange-50/40 dark:border-orange-500/20 dark:bg-orange-950/15";
+    case "DONE":
+      return "border-emerald-200/70 bg-emerald-50/40 dark:border-emerald-500/20 dark:bg-emerald-950/15";
+    case "TODO":
+    default:
+      return "border-neutral-200/80 bg-neutral-100/60 dark:border-zinc-800 dark:bg-zinc-900/40";
+  }
+}
+
+function getCountBadgeStyle(s: TodoStatusType) {
+  switch (s) {
+    case "IN_PROGRESS":
+      return "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300";
+    case "DONE":
+      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+    case "TODO":
+    default:
+      return "bg-neutral-200/80 text-neutral-700 dark:bg-zinc-800 dark:text-zinc-300";
+  }
+}
+
+function getAddButtonStyle(s: TodoStatusType) {
+  switch (s) {
+    case "IN_PROGRESS":
+      return "text-orange-600 hover:bg-orange-100/70 dark:text-orange-400 dark:hover:bg-orange-500/15";
+    case "DONE":
+      return "text-emerald-700 hover:bg-emerald-100/70 dark:text-emerald-400 dark:hover:bg-emerald-500/15";
+    case "TODO":
+    default:
+      return "text-neutral-600 hover:bg-neutral-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800";
+  }
+}
+
+export const KanbanColumn = React.memo(function KanbanColumn({
   status,
   title,
   todos,
   listId,
   isReadOnly = false,
+  onAddTask,
+  selectedTodoId,
+  onSelectTodo,
+  onMoveTask,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: status,
     data: { status },
   });
 
-  const getStatusIcon = (status: TodoStatusType) => {
-    switch (status) {
-      case "TODO":
-        return <CircleDot className="h-3.5 w-3.5 text-neutral-500" />;
-      case "IN_PROGRESS":
-        return <Clock className="h-3.5 w-3.5 text-blue-500" />;
-      case "DONE":
-        return <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />;
-    }
-  };
-
-  const getHeaderBadgeVariant = (status: TodoStatusType) => {
-    switch (status) {
-      case "IN_PROGRESS":
-        return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-900";
-      case "DONE":
-        return "bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 border-green-200 dark:border-green-900";
-      case "TODO":
-      default:
-        return "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700";
-    }
-  };
-
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col rounded-xl border p-3 min-h-[360px] transition-all duration-200 ${
+      className={`flex flex-col rounded-xl border p-3 min-h-[380px] max-h-[72vh] transition-colors duration-150 ${getColumnStyle(
+        status,
         isOver
-          ? "border-neutral-400 bg-neutral-100/90 dark:border-neutral-600 dark:bg-neutral-800/50 ring-2 ring-neutral-400/40 dark:ring-neutral-600/40"
-          : "border-neutral-200/80 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-900/30"
-      }`}
+      )}`}
     >
       {/* Column Header */}
-      <div className="flex items-center justify-between pb-3 mb-2 border-b border-neutral-200/60 dark:border-neutral-800/60">
+      <div className="flex items-center justify-between pb-3 mb-2.5 shrink-0">
         <div className="flex items-center gap-2">
           {getStatusIcon(status)}
-          <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+          <h3 className="text-xs font-semibold text-neutral-900 dark:text-zinc-100">
             {title}
           </h3>
+          <span
+            className={`text-[11px] px-1.5 py-0.5 rounded-full font-semibold tabular-nums ${getCountBadgeStyle(
+              status
+            )}`}
+          >
+            {todos.length}
+          </span>
         </div>
-
-        <Badge
-          variant="outline"
-          className={`text-[10px] px-1.5 py-0 h-4 font-mono ${getHeaderBadgeVariant(status)}`}
-        >
-          {todos.length}
-        </Badge>
       </div>
 
       {/* Column Body / Tasks Stack */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto min-h-[100px]">
+      <div className="flex-1 space-y-2.5 overflow-y-auto min-h-[100px] pr-0.5">
         {todos.length === 0 ? (
           <div
-            className={`flex flex-col items-center justify-center h-48 rounded-lg border border-dashed p-4 text-center transition-colors ${
+            className={`flex flex-col items-center justify-center h-44 rounded-xl border border-dashed p-4 text-center transition-colors ${
               isOver
-                ? "border-neutral-400/80 bg-neutral-200/40 dark:border-neutral-600/80 dark:bg-neutral-800/40"
-                : "border-neutral-200/70 dark:border-neutral-800/70"
+                ? "border-orange-400 bg-orange-50/50 dark:border-orange-500/60 dark:bg-orange-950/20"
+                : "border-neutral-300/70 dark:border-zinc-700/70"
             }`}
           >
-            <Inbox className="h-5 w-5 text-neutral-300 dark:text-neutral-600 mb-1" />
-            <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
+            <Inbox className="h-5 w-5 text-neutral-300 dark:text-zinc-600 mb-1.5" />
+            <p className="text-[11px] text-neutral-400 dark:text-zinc-500">
               {isOver ? `Drop to move to ${title}` : `No tasks ${title.toLowerCase()}`}
             </p>
           </div>
@@ -98,10 +131,27 @@ export function KanbanColumn({
               todo={todo}
               listId={listId}
               isReadOnly={isReadOnly}
+              isSelected={selectedTodoId === todo.id}
+              onSelect={onSelectTodo}
+              onMoveTask={onMoveTask}
             />
           ))
         )}
       </div>
+
+      {/* Column Footer: + Add a task */}
+      {!isReadOnly && onAddTask && (
+        <button
+          type="button"
+          onClick={() => onAddTask(status)}
+          className={`mt-2.5 flex items-center gap-1.5 w-full rounded-lg px-2.5 py-2 text-xs font-medium transition-colors shrink-0 ${getAddButtonStyle(
+            status
+          )}`}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Add a task</span>
+        </button>
+      )}
     </div>
   );
-}
+});
