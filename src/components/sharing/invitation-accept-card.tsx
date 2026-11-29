@@ -23,8 +23,20 @@ import {
   Clock,
 } from "lucide-react";
 
+export interface InspectedInvitation {
+  listId: string;
+  listName: string;
+  inviterEmail: string;
+  role: "EDITOR" | "VIEWER";
+  targetEmail: string;
+  expiresAt: Date | string;
+}
+
 interface InvitationAcceptCardProps {
   token: string;
+  initialInvite?: InspectedInvitation | null;
+  initialInspectError?: string | null;
+  initialSessionEmail?: string | null;
 }
 
 function getInitials(label: string): string {
@@ -49,14 +61,25 @@ function BrandHeader() {
   );
 }
 
-export function InvitationAcceptCard({ token }: InvitationAcceptCardProps) {
+export function InvitationAcceptCard({
+  token,
+  initialInvite,
+  initialInspectError,
+  initialSessionEmail,
+}: InvitationAcceptCardProps) {
   const router = useRouter();
-  const [sessionEmail, setSessionEmail] = React.useState<string | null>(null);
-  const [isCheckingSession, setIsCheckingSession] = React.useState(true);
+  const hasServerSession = initialSessionEmail !== undefined;
+  const [sessionEmail, setSessionEmail] = React.useState<string | null>(
+    initialSessionEmail ?? null
+  );
+  const [isCheckingSession, setIsCheckingSession] = React.useState(
+    !hasServerSession
+  );
   const [actionError, setActionError] = React.useState<string | null>(null);
 
-  // Check current client session
+  // Check current client session only if not already resolved server-side
   React.useEffect(() => {
+    if (hasServerSession) return;
     async function checkAuth() {
       try {
         const supabase = createClient();
@@ -71,19 +94,27 @@ export function InvitationAcceptCard({ token }: InvitationAcceptCardProps) {
       }
     }
     checkAuth();
-  }, []);
+  }, [hasServerSession]);
 
-  // Query invitation metadata safely
+  const hasInitialResult =
+    Boolean(initialInvite) || Boolean(initialInspectError);
+
+  // Query invitation metadata safely (skipped when SSR already resolved it)
   const {
-    data: invite,
+    data: queriedInvite,
     isLoading: isInspectLoading,
-    error: inspectError,
+    error: queryInspectError,
   } = trpc.invitation.inspect.useQuery(
     { token },
     {
+      enabled: !hasInitialResult,
       retry: false,
     }
   );
+
+  const invite = initialInvite ?? queriedInvite;
+  const inspectErrorMessage =
+    initialInspectError ?? queryInspectError?.message ?? null;
 
   const acceptMutation = trpc.invitation.accept.useMutation({
     onSuccess: (data) => {
@@ -107,7 +138,7 @@ export function InvitationAcceptCard({ token }: InvitationAcceptCardProps) {
     acceptMutation.mutate({ token });
   };
 
-  if (isInspectLoading || isCheckingSession) {
+  if ((isInspectLoading && !hasInitialResult) || isCheckingSession) {
     return (
       <div className="w-full rounded-2xl bg-white dark:bg-[#141417] border border-neutral-200/80 dark:border-zinc-800 shadow-lg p-8 sm:p-12">
         <BrandHeader />
@@ -121,9 +152,9 @@ export function InvitationAcceptCard({ token }: InvitationAcceptCardProps) {
     );
   }
 
-  if (inspectError || !invite) {
+  if (inspectErrorMessage || !invite) {
     const errorText =
-      inspectError?.message ??
+      inspectErrorMessage ??
       "This invitation link is not valid or has already expired.";
     const lowerError = errorText.toLowerCase();
     const isAlreadyAccepted = lowerError.includes("already been accepted");

@@ -93,11 +93,6 @@ export class InvitationService {
   ): Promise<{ success: boolean; invitationId: string; invitationUrl: string }> {
     await this.permissionService.requireOwner(inviterId, input.listId);
 
-    const list = await this.listRepo.findById(input.listId);
-    if (!list) {
-      throw new NotFoundError(`Todo list with ID ${input.listId} was not found.`);
-    }
-
     const normalizedEmail = input.email.toLowerCase().trim();
 
     // 1. Invariant: Cannot invite oneself
@@ -105,8 +100,17 @@ export class InvitationService {
       throw new ValidationError("You cannot invite yourself to your own list.");
     }
 
-    // 2. Invariant: Check if invitee is already an accepted member
-    const existingMembers = await this.memberRepo.findAllByListId(input.listId);
+    // 2. Fetch list, members, and existing pending invitation in parallel
+    const [list, existingMembers, existingPending] = await Promise.all([
+      this.listRepo.findById(input.listId),
+      this.memberRepo.findAllByListId(input.listId),
+      this.invitationRepo.findPendingByEmailAndList(normalizedEmail, input.listId),
+    ]);
+
+    if (!list) {
+      throw new NotFoundError(`Todo list with ID ${input.listId} was not found.`);
+    }
+
     const isAlreadyMember = existingMembers.some(
       (m) => m.email?.toLowerCase() === normalizedEmail
     );
@@ -120,12 +124,6 @@ export class InvitationService {
     const rawToken = this.generateRawToken();
     const tokenHash = this.hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-    // 4. Check for existing pending invitation to renew
-    const existingPending = await this.invitationRepo.findPendingByEmailAndList(
-      normalizedEmail,
-      input.listId
-    );
 
     let invitationId: string;
     if (existingPending) {
@@ -153,18 +151,16 @@ export class InvitationService {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const invitationUrl = `${appUrl}/invite/${rawToken}`;
 
-    // 5. Dispatch email
-    await this.emailService.sendInvitationEmail({
-      to: normalizedEmail,
-      inviterEmail,
-      listName: list.name,
-      role: input.role,
-      invitationUrl,
-    });
-
-    // 6. Log collaboration activity
-    try {
-      await this.activityService.logActivity({
+    // 4. Dispatch email, log activity, and send in-app notification in parallel
+    const [emailResult] = await Promise.allSettled([
+      this.emailService.sendInvitationEmail({
+        to: normalizedEmail,
+        inviterEmail,
+        listName: list.name,
+        role: input.role,
+        invitationUrl,
+      }),
+      this.activityService.logActivity({
         listId: input.listId,
         actorId: inviterId,
         action: "INVITATION_CREATED",
@@ -174,23 +170,19 @@ export class InvitationService {
           email: normalizedEmail,
           role: input.role,
         },
-      });
-    } catch {
-      // Safe fallback in mock tests
-    }
-
-    // 7. In-app notification for registered users
-    try {
-      await this.notificationService.notifyInvitationReceived({
+      }),
+      this.notificationService.notifyInvitationReceived({
         listId: input.listId,
         listName: list.name,
         inviterId,
         inviterEmail,
         inviteeEmail: normalizedEmail,
         role: input.role,
-      });
-    } catch {
-      // Safe fallback in mock tests
+      }),
+    ]);
+
+    if (emailResult.status === "rejected") {
+      throw emailResult.reason;
     }
 
     return {
@@ -229,21 +221,25 @@ export class InvitationService {
       throw new ValidationError("This invitation has expired. Please ask the owner for a new invite.");
     }
 
-    const list = await this.listRepo.findById(invitation.listId);
+    const [list, inviterEmail] = await Promise.all([
+      this.listRepo.findById(invitation.listId),
+      (async () => {
+        try {
+          if (process.env.DATABASE_URL) {
+            const rows = (await db.execute(sql`
+              SELECT email FROM auth.users WHERE id = ${invitation.inviterId}::uuid LIMIT 1;
+            `)) as unknown as Array<{ email: string }>;
+            if (rows[0]?.email) return rows[0].email;
+          }
+        } catch {
+          // Fallback
+        }
+        return "List Owner";
+      })(),
+    ]);
+
     if (!list) {
       throw new NotFoundError("The associated Todo list was not found.");
-    }
-
-    let inviterEmail = "List Owner";
-    try {
-      if (process.env.DATABASE_URL) {
-        const rows = (await db.execute(sql`
-          SELECT email FROM auth.users WHERE id = ${invitation.inviterId}::uuid LIMIT 1;
-        `)) as unknown as Array<{ email: string }>;
-        if (rows[0]?.email) inviterEmail = rows[0].email;
-      }
-    } catch {
-      // Fallback
     }
 
     return {
