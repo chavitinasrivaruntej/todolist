@@ -370,6 +370,7 @@ function TodoDashboardInner() {
                     <ShareListDialog
                       listId={activeList.id}
                       listName={activeList.name}
+                      initialIsOwner={isOwner}
                     />
                   )}
 

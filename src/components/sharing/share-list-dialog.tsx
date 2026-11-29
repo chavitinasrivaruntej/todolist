@@ -11,11 +11,17 @@ import { Share2, X, Users, UserPlus, Clock, Loader2, AlertCircle } from "lucide-
 interface ShareListDialogProps {
   listId: string;
   listName: string;
+  initialIsOwner?: boolean;
 }
 
-export function ShareListDialog({ listId, listName }: ShareListDialogProps) {
+export function ShareListDialog({
+  listId,
+  listName,
+  initialIsOwner = false,
+}: ShareListDialogProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<"invite" | "members" | "pending">("invite");
+  const utils = trpc.useUtils();
 
   // Query members & invitations when dialog opens
   const {
@@ -31,6 +37,10 @@ export function ShareListDialog({ listId, listName }: ShareListDialogProps) {
     }
   );
 
+  const handlePrefetch = React.useCallback(() => {
+    utils.sharing?.getMembersAndInvites?.prefetch?.({ listId });
+  }, [utils, listId]);
+
   // Close on Escape key
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -44,7 +54,7 @@ export function ShareListDialog({ listId, listName }: ShareListDialogProps) {
 
   const memberCount = data?.members?.length ?? 0;
   const inviteCount = data?.invitations?.length ?? 0;
-  const isOwner = data?.currentUserRole === "OWNER";
+  const isOwner = data ? data.currentUserRole === "OWNER" : initialIsOwner;
 
   return (
     <>
@@ -52,6 +62,8 @@ export function ShareListDialog({ listId, listName }: ShareListDialogProps) {
         variant="outline"
         size="sm"
         onClick={() => setIsOpen(true)}
+        onMouseEnter={handlePrefetch}
+        onFocus={handlePrefetch}
         className="h-9 gap-2 rounded-lg text-xs font-medium border-neutral-200 dark:border-zinc-800 bg-white dark:bg-[#141417] text-neutral-700 dark:text-zinc-200 hover:bg-neutral-50 dark:hover:bg-zinc-800/70 shadow-2xs"
       >
         <Share2 className="h-3.5 w-3.5 text-neutral-600 dark:text-zinc-300" />
@@ -150,7 +162,16 @@ export function ShareListDialog({ listId, listName }: ShareListDialogProps) {
 
             {/* Content Area */}
             <div className="p-6 overflow-y-auto flex-1">
-              {isLoading ? (
+              {activeTab === "invite" && isOwner ? (
+                <div className="space-y-4">
+                  <InviteMemberForm
+                    listId={listId}
+                    onSuccess={() => {
+                      // Stay on tab so the user can copy the invite link
+                    }}
+                  />
+                </div>
+              ) : isLoading ? (
                 <div className="flex flex-col items-center justify-center py-10 space-y-2.5">
                   <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
                   <p className="text-xs text-neutral-500 dark:text-zinc-400">
