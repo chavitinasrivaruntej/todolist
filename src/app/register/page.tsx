@@ -7,19 +7,10 @@ export const metadata = {
 
 export default function RegisterPage() {
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-neutral-50/50 dark:bg-neutral-950">
-      <div className="w-full max-w-md flex flex-col items-center space-y-6">
-        <div className="text-center space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
-            Caize Todo
-          </h1>
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Minimalist task management with modular architecture
-          </p>
-        </div>
+    <main className="min-h-screen flex items-center justify-center p-4 sm:p-8 bg-[#FAF6F2] dark:bg-[#0A0A0C]">
+      <div className="w-full max-w-[440px]">
         <RegisterForm />
       </div>
     </main>
   );
 }
-

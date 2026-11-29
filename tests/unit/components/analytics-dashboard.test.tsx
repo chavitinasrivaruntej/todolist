@@ -23,9 +23,26 @@ const mockVelocityQuery = vi.fn();
 
 vi.mock("@/lib/trpc/client", () => ({
   trpc: {
+    useUtils: () => ({
+      todoList: { list: { invalidate: vi.fn() } },
+    }),
     todoList: {
       list: {
         useQuery: (...args: unknown[]) => mockListsQuery(...args),
+      },
+      create: {
+        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+      },
+      rename: {
+        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+      },
+      delete: {
+        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+      },
+    },
+    sharing: {
+      leaveList: {
+        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
       },
     },
     analytics: {
@@ -210,8 +227,8 @@ describe("AnalyticsDashboard UI", () => {
     render(<AnalyticsDashboard />);
 
     expect(screen.getByText("Total Tasks")).toBeInTheDocument();
-    expect(screen.getByText("10")).toBeInTheDocument();
-    expect(screen.getByText("Current completion rate: 40%")).toBeInTheDocument();
+    expect(screen.getAllByText("10").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Current-state completion ratio \(40%\)/i)).toBeInTheDocument();
     expect(screen.getByText("Status Distribution")).toBeInTheDocument();
     expect(screen.getByText("Priority Distribution")).toBeInTheDocument();
     expect(screen.getByText("Tag Breakdown")).toBeInTheDocument();

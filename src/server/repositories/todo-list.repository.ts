@@ -69,7 +69,7 @@ export class TodoListRepository implements ITodoListRepository {
       .innerJoin(todoLists, eq(todoLists.id, listMembers.listId))
       .leftJoin(todos, eq(todos.listId, todoLists.id))
       .where(eq(listMembers.userId, userId))
-      .groupBy(todoLists.id, listMembers.role)
+      .groupBy(todoLists.id, listMembers.role, listMembers.createdAt)
       .orderBy(asc(listMembers.createdAt));
 
     return rows.map((r) => ({

@@ -10,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Trash2,
   Loader2,
-  Calendar,
   AlertCircle,
   RotateCcw,
   Edit2,
@@ -38,9 +37,17 @@ interface TodoItemProps {
   todo: TodoListItem;
   listId: string;
   isReadOnly?: boolean;
+  isSelected?: boolean;
+  onSelect?: () => void;
 }
 
-export function TodoItem({ todo, listId, isReadOnly = false }: TodoItemProps) {
+export function TodoItem({
+  todo,
+  listId,
+  isReadOnly = false,
+  isSelected = false,
+  onSelect,
+}: TodoItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(todo.title);
   const [editDescription, setEditDescription] = useState(todo.description || "");
@@ -133,33 +140,33 @@ export function TodoItem({ todo, listId, isReadOnly = false }: TodoItemProps) {
     setIsEditing(false);
   };
 
-  const formattedDate = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(todo.createdAt));
-
   const isDone = todo.status === "DONE";
 
   const getStatusBadgeStyle = (status: TodoStatusType) => {
     switch (status) {
       case "DONE":
-        return "bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 border-green-200 dark:border-green-900";
+        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30";
       case "IN_PROGRESS":
-        return "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-900";
+        return "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30";
       case "TODO":
       default:
-        return "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700";
+        return "bg-neutral-100 text-neutral-700 border-neutral-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700";
     }
   };
 
   return (
     <div
-      className={`rounded-lg border p-3.5 transition-colors ${
-        isDone
-          ? "border-neutral-200/60 bg-neutral-50/50 dark:border-neutral-800/60 dark:bg-neutral-900/20"
-          : "border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900 shadow-2xs"
+      onClick={() => {
+        if (!isEditing && onSelect) onSelect();
+      }}
+      className={`group rounded-xl border px-4 py-3 transition-colors ${
+        onSelect && !isEditing ? "cursor-pointer" : ""
+      } ${
+        isSelected
+          ? "border-orange-300 bg-orange-50/70 dark:border-orange-500/50 dark:bg-orange-500/15"
+          : isDone
+          ? "border-neutral-200/70 bg-neutral-50/60 dark:border-zinc-800/70 dark:bg-zinc-900/30"
+          : "border-neutral-200/90 bg-white dark:border-zinc-800 dark:bg-[#141417] hover:border-orange-200 dark:hover:border-orange-500/40"
       }`}
     >
       {/* Inline Editing Form */}
@@ -279,146 +286,157 @@ export function TodoItem({ todo, listId, isReadOnly = false }: TodoItemProps) {
           </div>
         </form>
       ) : (
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h4
-                className={`text-xs font-medium break-words ${
-                  isDone
-                    ? "text-neutral-500 dark:text-neutral-400 line-through"
-                    : "text-neutral-900 dark:text-neutral-100"
-                }`}
-              >
-                {todo.title}
-              </h4>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          {/* Left: Completion Checkbox + Title & Description */}
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={isDone}
+              aria-label={isDone ? `Mark "${todo.title}" as to do` : `Mark "${todo.title}" as done`}
+              disabled={isReadOnly || updateStatusMutation.isPending}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleStatusChange(isDone ? "TODO" : "DONE");
+              }}
+              className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-colors ${
+                isDone
+                  ? "bg-orange-500 border-orange-500 text-white"
+                  : "border-neutral-300 dark:border-zinc-600 bg-white dark:bg-zinc-950 hover:border-orange-400"
+              } ${isReadOnly ? "opacity-60 cursor-default" : "cursor-pointer"}`}
+            >
+              {isDone && <Check className="h-3 w-3 stroke-[3]" />}
+            </button>
 
-              {/* Priority Badge */}
-              <PriorityBadge priority={todo.priority} />
-
-              {/* Due Date Badge */}
-              <DueDateBadge dueDate={todo.dueDate} status={todo.status} />
-
-              {/* Recurrence Badge */}
-              {todo.recurrenceRuleId && (
-                <RecurrenceBadge occurrenceNumber={todo.occurrenceNumber} />
-              )}
-
-              {/* Attachment Count Badge */}
-              <AttachmentCountBadge count={todo.attachmentCount} />
-
-              {/* Status Indicator / Dropdown */}
-              {isReadOnly ? (
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getStatusBadgeStyle(
-                    todo.status
-                  )}`}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h4
+                  className={`text-sm font-medium break-words ${
+                    isDone
+                      ? "text-neutral-400 dark:text-zinc-500 line-through"
+                      : "text-neutral-900 dark:text-zinc-100"
+                  }`}
                 >
-                  {todo.status === "IN_PROGRESS"
-                    ? "In Progress"
-                    : todo.status === "TODO"
-                    ? "To Do"
-                    : "Done"}
-                </span>
-              ) : (
-                <div className="relative inline-block">
-                  <select
-                    value={todo.status}
-                    onChange={(e) =>
-                      handleStatusChange(e.target.value as TodoStatusType)
-                    }
-                    disabled={updateStatusMutation.isPending}
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded border cursor-pointer focus:outline-none transition-colors ${getStatusBadgeStyle(
-                      todo.status
-                    )}`}
-                    aria-label={`Change status for ${todo.title}`}
-                  >
-                    {TODO_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {s === "IN_PROGRESS"
-                          ? "In Progress"
-                          : s === "TODO"
-                          ? "To Do"
-                          : "Done"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  {todo.title}
+                </h4>
+
+                {todo.recurrenceRuleId && (
+                  <RecurrenceBadge occurrenceNumber={todo.occurrenceNumber} />
+                )}
+                <AttachmentCountBadge count={todo.attachmentCount} />
+              </div>
+
+              {todo.description && (
+                <p
+                  className={`text-xs whitespace-pre-wrap break-words ${
+                    isDone
+                      ? "text-neutral-400 dark:text-zinc-500"
+                      : "text-neutral-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {todo.description}
+                </p>
               )}
             </div>
+          </div>
 
-            {/* Tags Row */}
+          {/* Right: Tags, Priority, Due Date, Status & Actions */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0 pl-7 sm:pl-0"
+          >
             {todo.tags && todo.tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1">
                 {todo.tags.map((tag) => (
                   <TagBadge key={tag.id} tag={tag} size="sm" />
                 ))}
               </div>
             )}
 
-            {todo.description && (
-              <p
-                className={`text-xs whitespace-pre-wrap break-words ${
-                  isDone
-                    ? "text-neutral-400 dark:text-neutral-500"
-                    : "text-neutral-600 dark:text-neutral-400"
-                }`}
+            <PriorityBadge priority={todo.priority} />
+            <DueDateBadge dueDate={todo.dueDate} status={todo.status} />
+
+            {isReadOnly ? (
+              <span
+                className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${getStatusBadgeStyle(
+                  todo.status
+                )}`}
               >
-                {todo.description}
-              </p>
+                {todo.status === "IN_PROGRESS"
+                  ? "In Progress"
+                  : todo.status === "TODO"
+                  ? "To Do"
+                  : "Done"}
+              </span>
+            ) : (
+              <select
+                value={todo.status}
+                onChange={(e) => handleStatusChange(e.target.value as TodoStatusType)}
+                disabled={updateStatusMutation.isPending}
+                className={`text-[11px] font-medium px-2 py-0.5 rounded-md border cursor-pointer focus:outline-none transition-colors ${getStatusBadgeStyle(
+                  todo.status
+                )}`}
+                aria-label={`Change status for ${todo.title}`}
+              >
+                {TODO_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s === "IN_PROGRESS"
+                      ? "In Progress"
+                      : s === "TODO"
+                      ? "To Do"
+                      : "Done"}
+                  </option>
+                ))}
+              </select>
             )}
 
-            <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-neutral-400 dark:text-neutral-500">
-              <Calendar className="h-3 w-3" />
-              <span>Created {formattedDate}</span>
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowAttachments(!showAttachments)}
+                className={`h-7 w-7 transition-colors ${
+                  showAttachments || (todo.attachmentCount && todo.attachmentCount > 0)
+                    ? "text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-500/15"
+                    : "text-neutral-400 hover:text-neutral-700 dark:hover:text-zinc-200"
+                }`}
+                title={showAttachments ? "Hide attachments" : "View attachments"}
+                aria-label={`Toggle attachments for: ${todo.title}`}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </Button>
+
+              {!isReadOnly && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setIsEditing(true)}
+                    className="h-7 w-7 text-neutral-400 hover:text-neutral-700 dark:hover:text-zinc-200"
+                    title="Edit task"
+                    aria-label={`Edit task: ${todo.title}`}
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                  </Button>
+
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleDelete}
+                    disabled={deleteMutation.isPending}
+                    className="h-7 w-7 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 dark:hover:text-red-400 transition-colors"
+                    title="Delete todo"
+                    aria-label={`Delete todo: ${todo.title}`}
+                  >
+                    {deleteMutation.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-red-500" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                </>
+              )}
             </div>
-          </div>
-
-          <div className="flex items-center gap-1 flex-shrink-0 pt-0.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowAttachments(!showAttachments)}
-              className={`h-7 w-7 transition-colors ${
-                showAttachments || (todo.attachmentCount && todo.attachmentCount > 0)
-                  ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40"
-                  : "text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-              }`}
-              title={showAttachments ? "Hide attachments" : "View attachments"}
-              aria-label={`Toggle attachments for: ${todo.title}`}
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-            </Button>
-
-            {!isReadOnly && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setIsEditing(true)}
-                  className="h-7 w-7 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-                  title="Edit task"
-                  aria-label={`Edit task: ${todo.title}`}
-                >
-                  <Edit2 className="h-3.5 w-3.5" />
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleDelete}
-                  disabled={deleteMutation.isPending}
-                  className="h-7 w-7 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 dark:hover:text-red-400 transition-colors"
-                  title="Delete todo"
-                  aria-label={`Delete todo: ${todo.title}`}
-                >
-                  {deleteMutation.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-red-500" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  )}
-                </Button>
-              </>
-            )}
           </div>
         </div>
       )}
